@@ -1,0 +1,10 @@
+action: search
+input:
+  query: "Semantic Web"
+expect:
+  results:
+    type: list
+    min_items: 1
+    required_fields:
+      - title
+      - url

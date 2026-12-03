@@ -59,6 +59,12 @@ export interface BrowserRuntime {
     input: Record<string, unknown>,
   ): Promise<Record<string, unknown>>;
   interact?(sessionId: string, event: InteractEvent): Promise<{ url: string }>;
+  discoverWebMcpTools?(sessionId: string): Promise<import("../../../../packages/webmcp/src/bridge.js").DiscoveredWebMcpTool[]>;
+  invokeWebMcpTool?(
+    sessionId: string,
+    toolId: string,
+    input: Record<string, unknown>,
+  ): Promise<import("../../../../packages/semantic-actions/src/model.js").SemanticActionResult>;
 }
 
 export class BrowserWorkerApi {
@@ -114,5 +120,22 @@ export class BrowserWorkerApi {
     }
     const { sessionId, ...event } = request;
     return this.runtime.interact(sessionId, event);
+  }
+
+  async discoverWebMcpTools(sessionId: string) {
+    if (!this.runtime.discoverWebMcpTools) {
+      return [];
+    }
+    return this.runtime.discoverWebMcpTools(sessionId);
+  }
+
+  async invokeWebMcpTool(sessionId: string, toolId: string, input: Record<string, unknown>) {
+    if (!this.runtime.invokeWebMcpTool) {
+      throw new Error("WebMCP invocation is not supported by this browser runtime");
+    }
+    if (!toolId) {
+      throw new Error("toolId is required");
+    }
+    return this.runtime.invokeWebMcpTool(sessionId, toolId, input ?? {});
   }
 }

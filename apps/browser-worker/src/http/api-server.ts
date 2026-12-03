@@ -88,6 +88,23 @@ export function createBrowserWorkerHttpServer(
         return sendJson(res, 200, result);
       }
 
+      const webmcpDiscoverMatch = method === "POST" ? path.match(/^\/sessions\/([^/]+)\/webmcp\/discover$/) : null;
+      if (webmcpDiscoverMatch) {
+        const tools = await api.discoverWebMcpTools(webmcpDiscoverMatch[1] ?? "");
+        return sendJson(res, 200, { tools });
+      }
+
+      const webmcpInvokeMatch = method === "POST" ? path.match(/^\/sessions\/([^/]+)\/webmcp\/invoke$/) : null;
+      if (webmcpInvokeMatch) {
+        const body = await readJsonBody<{ toolId: string; input?: Record<string, unknown> }>(req);
+        const result = await api.invokeWebMcpTool(
+          webmcpInvokeMatch[1] ?? "",
+          body.toolId,
+          body.input ?? {},
+        );
+        return sendJson(res, 200, result);
+      }
+
       const navigateMatch = method === "POST" ? path.match(/^\/sessions\/([^/]+)\/navigate$/) : null;
       if (navigateMatch) {
         const body = await readJsonBody<{ url: string }>(req);

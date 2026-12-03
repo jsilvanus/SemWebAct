@@ -72,6 +72,12 @@ export function createSemWebActHttpServer(deps: SemWebActServerDependencies): Se
         return sendJson(res, 200, { tools: deps.runtime.mcpTools() });
       }
 
+      if (method === "POST" && path === "/api/tools/refresh") {
+        const body = await readJsonBody<{ forceAdapter?: boolean }>(req);
+        await deps.runtime.refreshActions({ forceAdapter: body.forceAdapter });
+        return sendJson(res, 200, { tools: deps.runtime.mcpTools() });
+      }
+
       if (method === "GET" && path === "/api/adapters") {
         return sendJson(res, 200, { adapters: deps.registry.list() });
       }

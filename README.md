@@ -30,6 +30,9 @@ SemWebAct turns websites into safe semantic actions for AI agents, using native 
 npm ci
 npm test
 
+# Run semantic replay tests for adapters/*/tests/*.yaml (requires Playwright Chromium)
+npm run test:adapters
+
 # Terminal 1: isolated Playwright browser worker
 npm run start:browser-worker
 

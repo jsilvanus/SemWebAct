@@ -1,0 +1,10 @@
+action: search
+input:
+  query: "playwright"
+expect:
+  repositories:
+    type: list
+    min_items: 1
+    required_fields:
+      - name
+      - url

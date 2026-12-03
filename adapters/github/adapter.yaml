@@ -1,0 +1,42 @@
+id: github
+name: GitHub Public Search Adapter
+version: 1.0.0
+site:
+  domains:
+    - github.com
+risk: read
+approval: none
+objects:
+  repo_results:
+    locator:
+      strategies:
+        - css: "[data-testid='results-list'] > div"
+        - css: ".repo-list-item"
+actions:
+  search:
+    description: Search public GitHub repositories
+    risk: read
+    approval: none
+    input:
+      query:
+        type: string
+        required: true
+    steps:
+      - navigate:
+          url: "https://github.com/search?q={{query}}&type=repositories"
+      - wait:
+          for: repo_results
+      - extract:
+          object: repo_results
+          as: repositories
+          mode: list
+          fields:
+            name:
+              css: "a"
+              type: text
+            url:
+              css: "a"
+              type: href
+    output:
+      repositories:
+        type: list
