@@ -90,6 +90,35 @@ export class AdapterRegistry {
     return this.list().find((entry) => entry.id === id && entry.pinned);
   }
 
+  resolveActive(id: string): InstalledAdapter | undefined {
+    return this.resolvePinned(id) ?? this.resolveLatest(id);
+  }
+
+  pin(id: string, version: string): InstalledAdapter {
+    const target = this.get(id, version);
+    if (!target) {
+      throw new Error(`Adapter not found: ${id}@${version}`);
+    }
+
+    for (const entry of this.adaptersByKey.values()) {
+      if (entry.id === id && entry.pinned) {
+        this.adaptersByKey.set(this.keyOf(entry.id, entry.version), { ...entry, pinned: false });
+      }
+    }
+
+    const pinned: InstalledAdapter = { ...target, pinned: true };
+    this.adaptersByKey.set(this.keyOf(id, version), pinned);
+    return pinned;
+  }
+
+  unpin(id: string): void {
+    for (const entry of this.adaptersByKey.values()) {
+      if (entry.id === id && entry.pinned) {
+        this.adaptersByKey.set(this.keyOf(entry.id, entry.version), { ...entry, pinned: false });
+      }
+    }
+  }
+
   remove(id: string, version: string): void {
     this.adaptersByKey.delete(this.keyOf(id, version));
   }

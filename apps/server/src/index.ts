@@ -1,4 +1,5 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { AdapterInstaller } from "./adapters/installer.js";
 import { loadAdaptersFromDirectory } from "./adapters/loader.js";
 import { AdapterRegistry } from "./adapters/registry.js";
 import { SessionManager } from "./auth/session-manager.js";
@@ -11,6 +12,7 @@ import { ActivityLog } from "./sessions/activity-log.js";
 import { BrowserWorkerClient } from "./sessions/browser-worker-client.js";
 import { RemoteBrowserWorkerBackend } from "./sessions/remote-backend.js";
 import { RemoteWebMcpRuntime } from "./sessions/remote-webmcp-runtime.js";
+import { StudioService } from "./studio/studio-service.js";
 import { createSemWebActHttpServer } from "./web/http-server.js";
 
 async function main(): Promise<void> {
@@ -39,6 +41,12 @@ async function main(): Promise<void> {
   );
   await runtime.refreshActions();
 
+  const installer = new AdapterInstaller(registry, async (adapter) => {
+    runtime.addAdapter(adapter);
+    await runtime.refreshActions();
+  });
+  const studio = new StudioService(installer, adaptersDir);
+
   const gateway = new McpGatewayService(runtime);
   const authz = new ActionAuthorization(new ApprovalStore());
   const approvalQueue = new PendingApprovalQueue(authz);
@@ -66,6 +74,8 @@ async function main(): Promise<void> {
     activityLog,
     approvalQueue,
     browserWorker: client,
+    installer,
+    studio,
   });
 
   server.listen(port, "0.0.0.0", () => {
