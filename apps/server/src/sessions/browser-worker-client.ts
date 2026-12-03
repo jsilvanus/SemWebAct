@@ -42,6 +42,20 @@ export class BrowserWorkerClient {
     return this.request(`/sessions/${sessionId}/interact`, "POST", event);
   }
 
+  async discoverWebMcp(
+    sessionId: string,
+  ): Promise<{ tools: import("../../../../packages/webmcp/src/bridge.js").DiscoveredWebMcpTool[] }> {
+    return this.request(`/sessions/${sessionId}/webmcp/discover`, "POST", {});
+  }
+
+  async invokeWebMcp(
+    sessionId: string,
+    toolId: string,
+    input: Record<string, unknown>,
+  ): Promise<import("../../../../packages/semantic-actions/src/model.js").SemanticActionResult> {
+    return this.request(`/sessions/${sessionId}/webmcp/invoke`, "POST", { toolId, input });
+  }
+
   private async request<T>(path: string, method: string, body?: unknown): Promise<T> {
     const response = await fetch(`${this.options.baseUrl}${path}`, {
       method,

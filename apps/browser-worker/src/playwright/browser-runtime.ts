@@ -1,8 +1,11 @@
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { AdapterExecutor } from "../../../../packages/adapter-runtime/src/executor.js";
 import { validateAdapter } from "../../../../packages/adapter-schema/src/validate.js";
+import type { SemanticActionResult } from "../../../../packages/semantic-actions/src/model.js";
+import type { DiscoveredWebMcpTool } from "../../../../packages/webmcp/src/bridge.js";
 import { PlaywrightAdapterDriver } from "./adapter-driver.js";
 import { isAllowedOrigin } from "./domain-guard.js";
+import { PlaywrightWebMcpDriver } from "./webmcp-driver.js";
 
 export interface InteractEvent {
   type: "click" | "type" | "press";
@@ -146,6 +149,29 @@ export class PlaywrightBrowserRuntime {
     }
 
     return { url: currentUrl };
+  }
+
+  async discoverWebMcpTools(sessionId: string): Promise<DiscoveredWebMcpTool[]> {
+    const session = this.requireSession(sessionId);
+    const driver = new PlaywrightWebMcpDriver(session.page);
+    return driver.discoverTools();
+  }
+
+  async invokeWebMcpTool(
+    sessionId: string,
+    toolId: string,
+    input: Record<string, unknown>,
+  ): Promise<SemanticActionResult> {
+    const session = this.requireSession(sessionId);
+    const driver = new PlaywrightWebMcpDriver(session.page);
+    const result = await driver.invoke(toolId, input);
+
+    const currentUrl = session.page.url();
+    if (currentUrl && currentUrl !== "about:blank") {
+      this.assertAllowed(currentUrl, session.allowedDomains);
+    }
+
+    return result;
   }
 
   private requireSession(sessionId: string): SessionState {

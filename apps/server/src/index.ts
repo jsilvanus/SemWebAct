@@ -10,6 +10,7 @@ import { ActionAuthorization, ApprovalStore, PendingApprovalQueue } from "./secu
 import { ActivityLog } from "./sessions/activity-log.js";
 import { BrowserWorkerClient } from "./sessions/browser-worker-client.js";
 import { RemoteBrowserWorkerBackend } from "./sessions/remote-backend.js";
+import { RemoteWebMcpRuntime } from "./sessions/remote-webmcp-runtime.js";
 import { createSemWebActHttpServer } from "./web/http-server.js";
 
 async function main(): Promise<void> {
@@ -29,10 +30,12 @@ async function main(): Promise<void> {
   });
   const sessions = new SessionManager();
   const backend = new RemoteBrowserWorkerBackend(client, sessions);
+  const webMcpRuntime = new RemoteWebMcpRuntime(client);
 
   const runtime = new SemWebActRuntime(
     loaded.map((entry) => entry.adapter),
     backend,
+    webMcpRuntime,
   );
   await runtime.refreshActions();
 

@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "tsx --test tests/unit/**/*.test.ts",
+    "test:adapters": "tsx apps/server/src/cli/test-adapters.ts",
     "lint": "tsc -p tsconfig.json --noEmit",
     "start:server": "tsx apps/server/src/index.ts",
     "start:mcp-stdio": "tsx apps/server/src/index.ts --stdio",

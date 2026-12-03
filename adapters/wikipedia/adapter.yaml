@@ -1,0 +1,87 @@
+id: wikipedia
+name: Wikipedia Public Adapter
+version: 1.0.0
+site:
+  domains:
+    - wikipedia.org
+risk: read
+approval: none
+objects:
+  search_input:
+    locator:
+      strategies:
+        - role:
+            role: searchbox
+            name: Search Wikipedia
+        - css: "input[name='search']"
+  search_results:
+    locator:
+      strategies:
+        - css: ".mw-search-results .mw-search-result"
+  article_title:
+    locator:
+      strategies:
+        - role:
+            role: heading
+        - css: "#firstHeading"
+  article_summary:
+    locator:
+      strategies:
+        - css: "#mw-content-text .mw-parser-output > p"
+actions:
+  search:
+    description: Search Wikipedia articles by query
+    risk: read
+    approval: none
+    input:
+      query:
+        type: string
+        required: true
+    steps:
+      - navigate:
+          url: "https://en.wikipedia.org/w/index.php?search={{query}}"
+      - wait:
+          for: search_results
+      - extract:
+          object: search_results
+          as: results
+          mode: list
+          fields:
+            title:
+              css: ".mw-search-result-heading a"
+              type: text
+            url:
+              css: ".mw-search-result-heading a"
+              type: href
+            snippet:
+              css: ".searchresult"
+              type: text
+    output:
+      results:
+        type: list
+  article:
+    description: Read a Wikipedia article title and summary
+    risk: read
+    approval: none
+    input:
+      slug:
+        type: string
+        required: true
+    steps:
+      - navigate:
+          url: "https://en.wikipedia.org/wiki/{{slug}}"
+      - wait:
+          for: article_title
+      - extract:
+          object: article_title
+          as: title
+          mode: text
+      - extract:
+          object: article_summary
+          as: summary
+          mode: text
+    output:
+      title:
+        type: string
+      summary:
+        type: string
