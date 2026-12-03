@@ -38,6 +38,23 @@ export class SemWebActRuntime {
         };
   }
 
+  addAdapter(rawAdapter: unknown): AdapterDefinition {
+    const validated = validateAdapter(rawAdapter);
+    const idx = this.rawAdapters.findIndex((existing) => {
+      try {
+        return validateAdapter(existing).id === validated.id;
+      } catch {
+        return false;
+      }
+    });
+    if (idx >= 0) {
+      this.rawAdapters[idx] = validated;
+    } else {
+      this.rawAdapters.push(validated);
+    }
+    return validated;
+  }
+
   async refreshActions(options?: { forceAdapter?: boolean }): Promise<SemanticAction[]> {
     const validatedAdapters = this.rawAdapters.map((raw) => validateAdapter(raw));
     const adapterEntries: Array<{

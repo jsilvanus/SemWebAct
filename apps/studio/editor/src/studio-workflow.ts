@@ -107,13 +107,15 @@ export function generateAdapterYaml(draft: StudioAdapterDraft): string {
         .map(([key, value]) => `      ${key}:\n        type: ${String((value as { type?: string }).type ?? "string")}\n        required: ${String((value as { required?: boolean }).required ?? false)}`)
         .join("\n");
 
+      const inputBlock = inputLines ? `    input:\n${inputLines}` : "    input: {}";
+
       const outputLines = action.output
         ? `\n    output:\n${Object.entries(action.output)
             .map(([key, value]) => `      ${key}:\n        type: ${String((value as { type?: string }).type ?? "string")}`)
             .join("\n")}`
         : "";
 
-      return `  ${action.name}:\n    description: ${action.description}\n    input:\n${inputLines}\n    steps:\n${steps}${outputLines}`;
+      return `  ${action.name}:\n    description: ${action.description}\n${inputBlock}\n    steps:\n${steps}${outputLines}`;
     })
     .join("\n");
 

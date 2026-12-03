@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { AdapterInstaller } from "../adapters/installer.js";
 import type { AdapterRegistry } from "../adapters/registry.js";
 import { createSemWebActMcpServer } from "../mcp/mcp-server.js";
 import type { SecureMcpGatewayService } from "../mcp/secure-gateway-service.js";
@@ -7,6 +8,7 @@ import type { SemWebActRuntime } from "../mcp/semantic-runtime.js";
 import type { PendingApprovalQueue } from "../security/policy.js";
 import type { ActivityLog } from "../sessions/activity-log.js";
 import type { BrowserWorkerClient } from "../sessions/browser-worker-client.js";
+import type { GenerateAdapterOptions, StudioEventInput, StudioService } from "../studio/studio-service.js";
 import { webUiHtml } from "./ui-html.js";
 
 export interface SemWebActServerDependencies {
@@ -16,6 +18,8 @@ export interface SemWebActServerDependencies {
   activityLog: ActivityLog;
   approvalQueue: PendingApprovalQueue;
   browserWorker?: BrowserWorkerClient;
+  installer?: AdapterInstaller;
+  studio?: StudioService;
 }
 
 export interface SemWebActHttpServer {
@@ -80,6 +84,101 @@ export function createSemWebActHttpServer(deps: SemWebActServerDependencies): Se
 
       if (method === "GET" && path === "/api/adapters") {
         return sendJson(res, 200, { adapters: deps.registry.list() });
+      }
+
+      if (method === "POST" && path === "/api/adapters/install" && deps.installer) {
+        const body = await readJsonBody<{
+          yamlContent?: string;
+          url?: string;
+          gitUrl?: string;
+          ref?: string;
+          adapterPath?: string;
+          source?: "git" | "local" | "registry";
+          pin?: boolean;
+          expectedSha256?: string;
+          publisher?: string;
+          trustedPublisher?: boolean;
+        }>(req);
+
+        const opts = {
+          source: body.source,
+          pin: body.pin,
+          trust: {
+            sha256: body.expectedSha256,
+            publisher: body.publisher,
+            trustedPublisher: body.trustedPublisher,
+          },
+        };
+
+        const result = body.url
+          ? await deps.installer.installFromUrl(body.url, opts)
+          : body.gitUrl
+            ? await deps.installer.installFromGit(body.gitUrl, {
+                ...opts,
+                ref: body.ref,
+                adapterPath: body.adapterPath,
+              })
+            : await deps.installer.installFromYaml(body.yamlContent ?? "", opts);
+
+        return sendJson(res, 201, result);
+      }
+
+      const pinMatch = method === "POST" ? path.match(/^\/api\/adapters\/([^/]+)\/pin$/) : null;
+      if (pinMatch) {
+        const body = await readJsonBody<{ version: string }>(req);
+        const pinned = deps.registry.pin(decodeURIComponent(pinMatch[1] ?? ""), body.version);
+        return sendJson(res, 200, { adapter: pinned });
+      }
+
+      const delAdapterMatch = method === "DELETE" ? path.match(/^\/api\/adapters\/([^/]+)\/([^/]+)$/) : null;
+      if (delAdapterMatch) {
+        deps.registry.remove(
+          decodeURIComponent(delAdapterMatch[1] ?? ""),
+          decodeURIComponent(delAdapterMatch[2] ?? ""),
+        );
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (deps.studio) {
+        if (method === "GET" && path === "/api/studio/recordings") {
+          return sendJson(res, 200, { recordings: deps.studio.listRecordings() });
+        }
+
+        if (method === "POST" && path === "/api/studio/recordings") {
+          const body = await readJsonBody<{ site: string; pageTitle?: string }>(req);
+          return sendJson(res, 201, deps.studio.startRecording(body.site, body.pageTitle));
+        }
+
+        const recEventsMatch =
+          method === "POST" ? path.match(/^\/api\/studio\/recordings\/([^/]+)\/events$/) : null;
+        if (recEventsMatch) {
+          const body = await readJsonBody<StudioEventInput>(req);
+          return sendJson(
+            res,
+            200,
+            { recording: deps.studio.recordEvent(recEventsMatch[1] ?? "", body) },
+          );
+        }
+
+        const recGenMatch =
+          method === "POST" ? path.match(/^\/api\/studio\/recordings\/([^/]+)\/generate$/) : null;
+        if (recGenMatch) {
+          const body = await readJsonBody<GenerateAdapterOptions>(req);
+          return sendJson(res, 200, deps.studio.generate(recGenMatch[1] ?? "", body));
+        }
+
+        if (method === "POST" && path === "/api/studio/adapters/save") {
+          const body = await readJsonBody<{
+            adapterYaml: string;
+            replayTestYaml?: string;
+            testName?: string;
+          }>(req);
+          return sendJson(
+            res,
+            201,
+            await deps.studio.saveAdapter(body.adapterYaml, body.replayTestYaml, body.testName),
+          );
+        }
       }
 
       if (method === "GET" && path === "/api/activity") {
