@@ -1,55 +1,98 @@
 import { AdapterExecutor } from "../../../../packages/adapter-runtime/src/executor.js";
 import { validateAdapter } from "../../../../packages/adapter-schema/src/validate.js";
+import type { AdapterDefinition } from "../../../../packages/adapter-schema/src/schema.js";
 import type { BrowserDriver } from "../../../../packages/adapter-runtime/src/types.js";
 import type { SemanticAction, SemanticActionResult } from "../../../../packages/semantic-actions/src/model.js";
 import { mapWebMcpToSemanticActions, chooseImplementationSource } from "../../../../packages/webmcp/src/bridge.js";
 import type { WebMcpRuntime } from "../../../../packages/webmcp/src/runtime.js";
+import type { AdapterExecutionBackend } from "../sessions/remote-backend.js";
 import { toMcpToolDescriptors, type McpToolDescriptor } from "./gateway.js";
 
 interface BoundAction {
   action: SemanticAction;
   source: "webmcp" | "adapter";
+  adapter?: AdapterDefinition;
   adapterActionName?: string;
 }
 
+function isExecutionBackend(value: BrowserDriver | AdapterExecutionBackend): value is AdapterExecutionBackend {
+  return "execute" in value && !("find" in value);
+}
+
 export class SemWebActRuntime {
-  private readonly adapterExecutor: AdapterExecutor;
+  private readonly rawAdapters: unknown[];
+  private readonly backend: AdapterExecutionBackend;
   private readonly boundActions = new Map<string, BoundAction>();
 
   constructor(
-    private readonly rawAdapter: unknown,
-    private readonly browserDriver: BrowserDriver,
+    rawAdapters: unknown | unknown[],
+    driverOrBackend: BrowserDriver | AdapterExecutionBackend,
     private readonly webMcpRuntime?: WebMcpRuntime,
   ) {
-    this.adapterExecutor = new AdapterExecutor(rawAdapter, browserDriver);
+    this.rawAdapters = Array.isArray(rawAdapters) ? rawAdapters : [rawAdapters];
+    this.backend = isExecutionBackend(driverOrBackend)
+      ? driverOrBackend
+      : {
+          execute: (adapter, actionName, input) =>
+            new AdapterExecutor(adapter, driverOrBackend).execute(actionName, input),
+        };
   }
 
   async refreshActions(options?: { forceAdapter?: boolean }): Promise<SemanticAction[]> {
-    const adapter = validateAdapter(this.rawAdapter);
-    const adapterActions = this.buildAdapterActions(adapter);
+    const validatedAdapters = this.rawAdapters.map((raw) => validateAdapter(raw));
+    const adapterEntries: Array<{
+      action: SemanticAction;
+      adapter: AdapterDefinition;
+      actionName: string;
+    }> = [];
+
+    for (const adapter of validatedAdapters) {
+      for (const [actionName, definition] of Object.entries(adapter.actions)) {
+        const id = this.semanticIdForAdapterAction(adapter.id, actionName);
+        adapterEntries.push({
+          adapter,
+          actionName,
+          action: {
+            id,
+            description: definition.description,
+            inputSchema: definition.input,
+            outputSchema: definition.output ?? {},
+            source: "adapter",
+            risk: definition.risk ?? adapter.risk ?? "read",
+            approval: definition.approval ?? adapter.approval ?? "none",
+          },
+        });
+      }
+    }
+
     const discoveredWebMcp = this.webMcpRuntime ? await this.webMcpRuntime.discoverTools() : [];
     const webMcpActions = mapWebMcpToSemanticActions(discoveredWebMcp);
 
     this.boundActions.clear();
 
-    const allIds = new Set([...adapterActions.map((a) => a.id), ...webMcpActions.map((a) => a.id)]);
+    const allIds = new Set([
+      ...adapterEntries.map((entry) => entry.action.id),
+      ...webMcpActions.map((a) => a.id),
+    ]);
+
     for (const id of allIds) {
-      const adapterAction = adapterActions.find((action) => action.id === id);
+      const adapterEntry = adapterEntries.find((entry) => entry.action.id === id);
       const webMcpAction = webMcpActions.find((action) => action.id === id);
 
       const source = chooseImplementationSource({
         hasWebMcp: Boolean(webMcpAction),
-        hasAdapter: Boolean(adapterAction),
+        hasAdapter: Boolean(adapterEntry),
         forceAdapter: options?.forceAdapter,
       });
 
       if (source === "webmcp" && webMcpAction) {
         this.boundActions.set(id, { action: webMcpAction, source: "webmcp" });
-      } else if (source === "adapter" && adapterAction) {
+      } else if (source === "adapter" && adapterEntry) {
         this.boundActions.set(id, {
-          action: adapterAction,
+          action: adapterEntry.action,
           source: "adapter",
-          adapterActionName: this.adapterActionNameFromId(adapter, id),
+          adapter: adapterEntry.adapter,
+          adapterActionName: adapterEntry.actionName,
         });
       }
     }
@@ -78,32 +121,16 @@ export class SemWebActRuntime {
       return this.webMcpRuntime.invoke(actionId, input);
     }
 
-    const adapterActionName = bound.adapterActionName;
-    if (!adapterActionName) {
+    if (!bound.adapter || !bound.adapterActionName) {
       throw new Error(`Missing adapter action binding for ${actionId}`);
     }
 
-    const data = await this.adapterExecutor.execute(adapterActionName, input);
+    const data = await this.backend.execute(bound.adapter, bound.adapterActionName, input);
     return {
       actionId,
       source: "adapter",
       data,
     };
-  }
-
-  private buildAdapterActions(adapter: ReturnType<typeof validateAdapter>): SemanticAction[] {
-    return Object.entries(adapter.actions).map(([actionName, definition]) => {
-      const id = this.semanticIdForAdapterAction(adapter.id, actionName);
-      return {
-        id,
-        description: definition.description,
-        inputSchema: definition.input,
-        outputSchema: definition.output ?? {},
-        source: "adapter",
-        risk: adapter.risk ?? "read",
-        approval: adapter.approval ?? "none",
-      };
-    });
   }
 
   private semanticIdForAdapterAction(adapterId: string, actionName: string): string {
@@ -112,13 +139,5 @@ export class SemWebActRuntime {
       return adapterId;
     }
     return `${adapterId}.${actionName}`;
-  }
-
-  private adapterActionNameFromId(adapter: ReturnType<typeof validateAdapter>, semanticId: string): string {
-    const direct = Object.keys(adapter.actions).find((name) => this.semanticIdForAdapterAction(adapter.id, name) === semanticId);
-    if (!direct) {
-      throw new Error(`No adapter action mapping found for semantic id ${semanticId}`);
-    }
-    return direct;
   }
 }

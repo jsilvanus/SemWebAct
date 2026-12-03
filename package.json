@@ -7,12 +7,15 @@
     "build": "tsc -p tsconfig.json",
     "test": "tsx --test tests/unit/**/*.test.ts",
     "lint": "tsc -p tsconfig.json --noEmit",
+    "start:server": "tsx apps/server/src/index.ts",
+    "start:mcp-stdio": "tsx apps/server/src/index.ts --stdio",
     "start:browser-worker": "tsx apps/browser-worker/src/index.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "ajv": "^8.17.1",
-    "yaml": "^2.8.1",
-    "playwright": "^1.55.0"
+    "playwright": "^1.55.0",
+    "yaml": "^2.8.1"
   },
   "devDependencies": {
     "@types/node": "^22.18.8",

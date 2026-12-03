@@ -78,3 +78,77 @@ export class ActionAuthorization {
     }
   }
 }
+
+export interface PendingApprovalRequest {
+  id: string;
+  actorId: string;
+  actionId: string;
+  risk: ActionRisk;
+  input: Record<string, unknown>;
+  status: "pending" | "approved" | "denied";
+  token?: string;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
+export class PendingApprovalQueue {
+  private readonly requests = new Map<string, PendingApprovalRequest>();
+
+  constructor(private readonly authorization: ActionAuthorization) {}
+
+  enqueue(actorId: string, actionId: string, risk: ActionRisk, input: Record<string, unknown>): PendingApprovalRequest {
+    const req: PendingApprovalRequest = {
+      id: crypto.randomUUID(),
+      actorId,
+      actionId,
+      risk,
+      input,
+      status: "pending",
+      createdAt: new Date().toISOString(),
+    };
+    this.requests.set(req.id, req);
+    return req;
+  }
+
+  list(): PendingApprovalRequest[] {
+    return [...this.requests.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  approve(id: string, ttlMs?: number): PendingApprovalRequest {
+    const req = this.require(id);
+    if (req.status !== "pending") {
+      throw new Error(`Approval request ${id} is already ${req.status}`);
+    }
+    const token = this.authorization.requestApproval(req.actorId, req.actionId, ttlMs);
+    const updated: PendingApprovalRequest = {
+      ...req,
+      status: "approved",
+      token,
+      resolvedAt: new Date().toISOString(),
+    };
+    this.requests.set(id, updated);
+    return updated;
+  }
+
+  deny(id: string): PendingApprovalRequest {
+    const req = this.require(id);
+    if (req.status !== "pending") {
+      throw new Error(`Approval request ${id} is already ${req.status}`);
+    }
+    const updated: PendingApprovalRequest = {
+      ...req,
+      status: "denied",
+      resolvedAt: new Date().toISOString(),
+    };
+    this.requests.set(id, updated);
+    return updated;
+  }
+
+  private require(id: string): PendingApprovalRequest {
+    const req = this.requests.get(id);
+    if (!req) {
+      throw new Error(`Unknown approval request: ${id}`);
+    }
+    return req;
+  }
+}

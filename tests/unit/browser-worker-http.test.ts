@@ -25,6 +25,21 @@ class FakeRuntime implements BrowserRuntime {
     if (!this.sessions.has(sessionId)) throw new Error("missing session");
     return Buffer.from("image");
   }
+
+  async execute(
+    sessionId: string,
+    _adapter: unknown,
+    action: string,
+    input: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    if (!this.sessions.has(sessionId)) throw new Error("missing session");
+    return { action, input };
+  }
+
+  async interact(sessionId: string): Promise<{ url: string }> {
+    if (!this.sessions.has(sessionId)) throw new Error("missing session");
+    return { url: "https://example.com/after" };
+  }
 }
 
 test("browser-worker http API serves session and action routes", async () => {
@@ -53,6 +68,22 @@ test("browser-worker http API serves session and action routes", async () => {
     body: JSON.stringify({ url: "https://example.com" }),
   });
   assert.equal(nav.status, 200);
+
+  const execRes = await fetch(`${base}/sessions/${created.sessionId}/execute`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ adapter: {}, action: "search", input: { query: "hi" } }),
+  });
+  assert.equal(execRes.status, 200);
+  const execJson = (await execRes.json()) as { data: { action: string } };
+  assert.equal(execJson.data.action, "search");
+
+  const interactRes = await fetch(`${base}/sessions/${created.sessionId}/interact`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "click", x: 10, y: 20 }),
+  });
+  assert.equal(interactRes.status, 200);
 
   const screenshot = await fetch(`${base}/sessions/${created.sessionId}/screenshot`, {
     method: "POST",

@@ -5,6 +5,7 @@ export interface DiscoveredWebMcpTool {
   description: string;
   inputSchema: Record<string, unknown>;
   outputSchema: Record<string, unknown>;
+  readOnlyHint?: boolean;
 }
 
 export function mapWebMcpToSemanticActions(tools: DiscoveredWebMcpTool[]): SemanticAction[] {
@@ -14,8 +15,8 @@ export function mapWebMcpToSemanticActions(tools: DiscoveredWebMcpTool[]): Seman
     inputSchema: tool.inputSchema,
     outputSchema: tool.outputSchema,
     source: "webmcp",
-    risk: "read",
-    approval: "none",
+    risk: tool.readOnlyHint ? "read" : "sensitive",
+    approval: tool.readOnlyHint ? "none" : "required",
   }));
 }
 

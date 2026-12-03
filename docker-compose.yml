@@ -2,8 +2,11 @@ services:
   semwebact-server:
     image: node:22-alpine
     working_dir: /app
-    command: ["sh", "-lc", "npm ci && npm run build"]
+    command: ["sh", "-lc", "npm ci && npm run start:server"]
+    ports:
+      - "3000:3000"
     environment:
+      - PORT=3000
       - BROWSER_WORKER_URL=http://semwebact-browser:3800
     volumes:
       - ./:/app
@@ -13,7 +16,7 @@ services:
       - internal
 
   semwebact-browser:
-    image: mcr.microsoft.com/playwright:v1.55.0-jammy
+    image: mcr.microsoft.com/playwright:v1.63.0-jammy
     working_dir: /app
     command: ["sh", "-lc", "npm ci && npm run start:browser-worker"]
     environment:

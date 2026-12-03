@@ -25,20 +25,67 @@ function sendJson(res: ServerResponse, code: number, payload: unknown): void {
   res.end(JSON.stringify(payload));
 }
 
-export function createBrowserWorkerHttpServer(api: BrowserWorkerApi): BrowserWorkerHttpServer {
+export interface BrowserWorkerHttpOptions {
+  apiKey?: string;
+}
+
+export function createBrowserWorkerHttpServer(
+  api: BrowserWorkerApi,
+  options?: BrowserWorkerHttpOptions,
+): BrowserWorkerHttpServer {
   const server = createServer(async (req, res) => {
     try {
       const method = req.method ?? "GET";
-      const path = req.url ?? "/";
+      const path = (req.url ?? "/").split("?")[0] ?? "/";
 
       if (method === "GET" && path === "/health") {
         return sendJson(res, 200, { ok: true });
+      }
+
+      if (options?.apiKey && req.headers["x-api-key"] !== options.apiKey) {
+        return sendJson(res, 401, { error: "unauthorized" });
+      }
+
+      if (method === "GET" && path === "/sessions") {
+        return sendJson(res, 200, { sessions: api.listSessions() });
       }
 
       if (method === "POST" && path === "/sessions") {
         const body = await readJsonBody<{ site: string; allowedDomains: string[] }>(req);
         const session = await api.createSession(body);
         return sendJson(res, 201, session);
+      }
+
+      const executeMatch = method === "POST" ? path.match(/^\/sessions\/([^/]+)\/execute$/) : null;
+      if (executeMatch) {
+        const body = await readJsonBody<{
+          adapter: unknown;
+          action: string;
+          input?: Record<string, unknown>;
+        }>(req);
+        const result = await api.executeSteps({
+          sessionId: executeMatch[1] ?? "",
+          adapter: body.adapter,
+          action: body.action,
+          input: body.input ?? {},
+        });
+        return sendJson(res, 200, result);
+      }
+
+      const interactMatch = method === "POST" ? path.match(/^\/sessions\/([^/]+)\/interact$/) : null;
+      if (interactMatch) {
+        const body = await readJsonBody<{
+          type: "click" | "type" | "press";
+          x?: number;
+          y?: number;
+          text?: string;
+          key?: string;
+        }>(req);
+        const result = await api.interact({
+          sessionId: interactMatch[1] ?? "",
+          ...body,
+        });
+        return sendJson(res, 200, result);
       }
 
       const navigateMatch = method === "POST" ? path.match(/^\/sessions\/([^/]+)\/navigate$/) : null;

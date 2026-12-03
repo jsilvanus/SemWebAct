@@ -1,3 +1,5 @@
+import type { InteractEvent } from "../playwright/browser-runtime.js";
+
 export interface CreateSessionRequest {
   site: string;
   allowedDomains: string[];
@@ -6,6 +8,12 @@ export interface CreateSessionRequest {
 export interface CreateSessionResponse {
   sessionId: string;
   site: string;
+}
+
+export interface SessionSummary {
+  sessionId: string;
+  site: string;
+  allowedDomains: string[];
 }
 
 export interface NavigateRequest {
@@ -23,15 +31,42 @@ export interface ScreenshotResponse {
   dataBase64: string;
 }
 
+export interface ExecuteStepsRequest {
+  sessionId: string;
+  adapter: unknown;
+  action: string;
+  input: Record<string, unknown>;
+}
+
+export interface ExecuteStepsResponse {
+  data: Record<string, unknown>;
+}
+
+export interface InteractRequest extends InteractEvent {
+  sessionId: string;
+}
+
 export interface BrowserRuntime {
+  listSessions?(): SessionSummary[];
   createSession(site: string, allowedDomains: string[]): Promise<{ sessionId: string; site: string }>;
   destroySession(sessionId: string): Promise<void>;
   navigate(sessionId: string, url: string): Promise<{ url: string }>;
   screenshot(sessionId: string, fullPage?: boolean): Promise<Buffer>;
+  execute(
+    sessionId: string,
+    adapter: unknown,
+    action: string,
+    input: Record<string, unknown>,
+  ): Promise<Record<string, unknown>>;
+  interact?(sessionId: string, event: InteractEvent): Promise<{ url: string }>;
 }
 
 export class BrowserWorkerApi {
   constructor(private readonly runtime: BrowserRuntime) {}
+
+  listSessions(): SessionSummary[] {
+    return this.runtime.listSessions ? this.runtime.listSessions() : [];
+  }
 
   async createSession(request: CreateSessionRequest): Promise<CreateSessionResponse> {
     if (!request.site) {
@@ -58,5 +93,26 @@ export class BrowserWorkerApi {
       contentType: "image/png",
       dataBase64: buffer.toString("base64"),
     };
+  }
+
+  async executeSteps(request: ExecuteStepsRequest): Promise<ExecuteStepsResponse> {
+    if (!request.action) {
+      throw new Error("action is required");
+    }
+    const data = await this.runtime.execute(
+      request.sessionId,
+      request.adapter,
+      request.action,
+      request.input ?? {},
+    );
+    return { data };
+  }
+
+  async interact(request: InteractRequest): Promise<{ url: string }> {
+    if (!this.runtime.interact) {
+      throw new Error("Interactive input is not supported by this browser runtime");
+    }
+    const { sessionId, ...event } = request;
+    return this.runtime.interact(sessionId, event);
   }
 }

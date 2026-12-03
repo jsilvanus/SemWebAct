@@ -24,6 +24,21 @@ class FakeRuntime implements BrowserRuntime {
     if (!this.sessions.has(sessionId)) throw new Error("missing session");
     return Buffer.from("png");
   }
+
+  async execute(
+    sessionId: string,
+    _adapter: unknown,
+    action: string,
+    input: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    if (!this.sessions.has(sessionId)) throw new Error("missing session");
+    return { action, input };
+  }
+
+  async interact(sessionId: string): Promise<{ url: string }> {
+    if (!this.sessions.has(sessionId)) throw new Error("missing session");
+    return { url: "https://example.com" };
+  }
 }
 
 test("browser worker api handles session lifecycle and operations", async () => {
@@ -39,6 +54,14 @@ test("browser worker api handles session lifecycle and operations", async () => 
   const screenshot = await api.screenshot({ sessionId: created.sessionId, fullPage: true });
   assert.equal(screenshot.contentType, "image/png");
   assert.equal(screenshot.dataBase64, Buffer.from("png").toString("base64"));
+
+  const executed = await api.executeSteps({
+    sessionId: created.sessionId,
+    adapter: {},
+    action: "search",
+    input: { query: "hello" },
+  });
+  assert.deepEqual(executed.data, { action: "search", input: { query: "hello" } });
 
   await api.destroySession(created.sessionId);
   await assert.rejects(() => api.navigate({ sessionId: created.sessionId, url: "https://example.com" }));
