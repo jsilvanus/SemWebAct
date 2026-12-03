@@ -6,6 +6,10 @@ export interface BrowserWorkerClientOptions {
 export class BrowserWorkerClient {
   constructor(private readonly options: BrowserWorkerClientOptions) {}
 
+  async listSessions(): Promise<{ sessions: Array<{ sessionId: string; site: string; allowedDomains: string[] }> }> {
+    return this.request("/sessions", "GET");
+  }
+
   async createSession(site: string, allowedDomains: string[]): Promise<{ sessionId: string; site: string }> {
     return this.request("/sessions", "POST", { site, allowedDomains });
   }
@@ -20,6 +24,22 @@ export class BrowserWorkerClient {
 
   async screenshot(sessionId: string, fullPage?: boolean): Promise<{ contentType: string; dataBase64: string }> {
     return this.request(`/sessions/${sessionId}/screenshot`, "POST", { fullPage });
+  }
+
+  async executeSteps(
+    sessionId: string,
+    adapter: unknown,
+    action: string,
+    input: Record<string, unknown>,
+  ): Promise<{ data: Record<string, unknown> }> {
+    return this.request(`/sessions/${sessionId}/execute`, "POST", { adapter, action, input });
+  }
+
+  async interact(
+    sessionId: string,
+    event: { type: "click" | "type" | "press"; x?: number; y?: number; text?: string; key?: string },
+  ): Promise<{ url: string }> {
+    return this.request(`/sessions/${sessionId}/interact`, "POST", event);
   }
 
   private async request<T>(path: string, method: string, body?: unknown): Promise<T> {

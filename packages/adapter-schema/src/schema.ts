@@ -79,6 +79,8 @@ export const adapterJsonSchema = {
         required: ["description", "steps", "input"],
         properties: {
           description: { type: "string" },
+          risk: { enum: ["read", "write", "sensitive", "destructive"] },
+          approval: { enum: ["required", "none"] },
           input: { type: "object" },
           output: { type: "object" },
           steps: {
@@ -90,7 +92,14 @@ export const adapterJsonSchema = {
               maxProperties: 1,
               additionalProperties: false,
               properties: {
-                navigate: { type: "object" },
+                navigate: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["url"],
+                  properties: {
+                    url: { type: "string", minLength: 1 }
+                  }
+                },
                 find: { type: "string" },
                 click: {
                   type: "object",
@@ -129,7 +138,21 @@ export const adapterJsonSchema = {
                   required: ["object", "as"],
                   properties: {
                     object: { type: "string" },
-                    as: { type: "string" }
+                    as: { type: "string" },
+                    mode: { enum: ["text", "list", "object"] },
+                    fields: {
+                      type: "object",
+                      minProperties: 1,
+                      additionalProperties: {
+                        type: "object",
+                        additionalProperties: false,
+                        properties: {
+                          css: { type: "string" },
+                          attr: { type: "string" },
+                          type: { enum: ["text", "href", "attr"] }
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -140,6 +163,17 @@ export const adapterJsonSchema = {
     }
   }
 } as const;
+
+export type ExtractFieldSpec = {
+  css?: string;
+  attr?: string;
+  type?: "text" | "href" | "attr";
+};
+
+export type ExtractOptions = {
+  mode?: "text" | "list" | "object";
+  fields?: Record<string, ExtractFieldSpec>;
+};
 
 export type AdapterDefinition = {
   id: string;
@@ -170,6 +204,8 @@ export type AdapterDefinition = {
     string,
     {
       description: string;
+      risk?: "read" | "write" | "sensitive" | "destructive";
+      approval?: "required" | "none";
       input: Record<string, unknown>;
       output?: Record<string, unknown>;
       steps: Array<
@@ -179,7 +215,7 @@ export type AdapterDefinition = {
         | { fill: { value: string } }
         | { press: { key: string } }
         | { wait: { for?: string; timeoutMs?: number } }
-        | { extract: { object: string; as: string } }
+        | { extract: { object: string; as: string; mode?: "text" | "list" | "object"; fields?: Record<string, ExtractFieldSpec> } }
       >;
     }
   >;

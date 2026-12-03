@@ -14,6 +14,12 @@ function interpolate(template: string, input: Record<string, unknown>): string {
   return template.replace(/{{\s*([a-zA-Z0-9_]+)\s*}}/g, (_m, key: string) => String(input[key] ?? ""));
 }
 
+function interpolateUrl(template: string, input: Record<string, unknown>): string {
+  return template.replace(/{{\s*([a-zA-Z0-9_]+)\s*}}/g, (_m, key: string) =>
+    encodeURIComponent(String(input[key] ?? "")),
+  );
+}
+
 function validateRequiredInputs(inputSchema: Record<string, unknown>, input: Record<string, unknown>): void {
   for (const [name, definition] of Object.entries(inputSchema)) {
     if (typeof definition !== "object" || definition === null) {
@@ -47,7 +53,7 @@ export class AdapterExecutor {
 
     for (const step of action.steps) {
       if ("navigate" in step) {
-        const target = interpolate(step.navigate.url, input);
+        const target = interpolateUrl(step.navigate.url, input);
         if (!isAllowedDomain(target, adapter.site.domains)) {
           throw new Error(`Navigation blocked by domain policy: ${target}`);
         }
@@ -118,7 +124,10 @@ export class AdapterExecutor {
           throw new Error(`Unknown extract object: ${step.extract.object}`);
         }
         const element = await this.browser.find(definition.locator.strategies);
-        output[step.extract.as] = await this.browser.extract(element);
+        output[step.extract.as] = await this.browser.extract(element, {
+          mode: step.extract.mode,
+          fields: step.extract.fields,
+        });
       }
     }
 

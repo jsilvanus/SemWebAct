@@ -1,6 +1,7 @@
-import type { AdapterDefinition } from "../../adapter-schema/src/schema.js";
+import type { AdapterDefinition, ExtractOptions } from "../../adapter-schema/src/schema.js";
 
 export type LocatorStrategy = AdapterDefinition["objects"][string]["locator"]["strategies"][number];
+export type { ExtractOptions };
 
 export interface LocatedElement {
   id: string;
@@ -14,5 +15,5 @@ export interface BrowserDriver {
   fill(element: LocatedElement, value: string): Promise<void>;
   press(key: string): Promise<void>;
   waitForElement(element: LocatedElement, timeoutMs?: number): Promise<void>;
-  extract(element: LocatedElement): Promise<unknown>;
+  extract(element: LocatedElement, options?: ExtractOptions): Promise<unknown>;
 }

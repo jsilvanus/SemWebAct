@@ -23,3 +23,19 @@ SemWebAct turns websites into safe semantic actions for AI agents, using native 
 - Adapter execution is domain-restricted.
 - No arbitrary JS execution, no AI-provided selectors.
 - Native WebMCP is preferred over adapter actions unless explicitly overridden.
+
+## Running locally
+
+```bash
+npm ci
+npm test
+
+# Terminal 1: isolated Playwright browser worker
+npm run start:browser-worker
+
+# Terminal 2: MCP Streamable HTTP (/mcp) + Console Web UI (http://localhost:3000)
+npm run start:server
+
+# Or run MCP over stdio for desktop clients:
+npm run start:mcp-stdio
+```

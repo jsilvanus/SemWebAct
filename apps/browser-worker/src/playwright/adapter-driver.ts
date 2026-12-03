@@ -1,15 +1,25 @@
-import type { BrowserDriver, LocatorStrategy, LocatedElement } from "../../../../packages/adapter-runtime/src/types.js";
+import type {
+  BrowserDriver,
+  ExtractOptions,
+  LocatorStrategy,
+  LocatedElement,
+} from "../../../../packages/adapter-runtime/src/types.js";
+import type { ExtractFieldSpec } from "../../../../packages/adapter-schema/src/schema.js";
 
 interface LocatorLike {
   click(): Promise<void>;
   fill(value: string): Promise<void>;
   waitFor(options?: { timeout?: number; state?: "attached" | "visible" }): Promise<void>;
   allTextContents(): Promise<string[]>;
+  all?(): Promise<LocatorLike[]>;
+  locator?(selector: string): LocatorLike;
+  textContent?(): Promise<string | null>;
+  getAttribute?(name: string): Promise<string | null>;
 }
 
 interface PageLike {
   url(): string;
-  goto(url: string, options?: { waitUntil?: "domcontentloaded" }): Promise<void>;
+  goto(url: string, options?: { waitUntil?: "domcontentloaded" }): Promise<unknown>;
   getByRole(role: string, options?: { name?: string }): LocatorLike;
   getByLabel(label: string): LocatorLike;
   getByPlaceholder(placeholder: string): LocatorLike;
@@ -71,9 +81,50 @@ export class PlaywrightAdapterDriver implements BrowserDriver {
     await this.requireElement(element).waitFor({ timeout: timeoutMs, state: "visible" });
   }
 
-  async extract(element: LocatedElement): Promise<unknown> {
-    const values = await this.requireElement(element).allTextContents();
-    return values.map((value) => value.trim()).filter(Boolean);
+  async extract(element: LocatedElement, options?: ExtractOptions): Promise<unknown> {
+    const locator = this.requireElement(element);
+
+    if (options?.fields && Object.keys(options.fields).length > 0) {
+      if (options.mode === "object") {
+        return this.extractFieldsFromLocator(locator, options.fields);
+      }
+
+      const items = locator.all ? await locator.all() : [locator];
+      return Promise.all(items.map((item) => this.extractFieldsFromLocator(item, options.fields!)));
+    }
+
+    const values = await locator.allTextContents();
+    const cleaned = values.map((value) => value.trim()).filter(Boolean);
+    if (options?.mode === "text") {
+      return cleaned[0] ?? "";
+    }
+    return cleaned;
+  }
+
+  private async extractFieldsFromLocator(
+    root: LocatorLike,
+    fields: Record<string, ExtractFieldSpec>,
+  ): Promise<Record<string, string | null>> {
+    const record: Record<string, string | null> = {};
+
+    for (const [fieldName, spec] of Object.entries(fields)) {
+      const target = spec.css && root.locator ? root.locator(spec.css) : root;
+      const mode = spec.type ?? (spec.attr ? "attr" : "text");
+
+      if (mode === "href") {
+        record[fieldName] = target.getAttribute ? await target.getAttribute("href") : null;
+      } else if (mode === "attr" && spec.attr) {
+        record[fieldName] = target.getAttribute ? await target.getAttribute(spec.attr) : null;
+      } else if (target.textContent) {
+        const raw = await target.textContent();
+        record[fieldName] = raw ? raw.trim() : null;
+      } else {
+        const texts = await target.allTextContents();
+        record[fieldName] = texts.map((t) => t.trim()).filter(Boolean).join(" ") || null;
+      }
+    }
+
+    return record;
   }
 
   private requireElement(element: LocatedElement): LocatorLike {
